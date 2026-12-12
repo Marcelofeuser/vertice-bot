@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vértice Bot — Robô de Trading Cauteloso &amp; Multi-Frentes</title>
+  <meta name="description" content="Aplicativo robô de trading cauteloso e assertivo com 3 frentes simultâneas, seletor de sessão, modo simulação didático e arquitetura pronta para conta real." />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #0b0f14;
+      --sidebar: #0e141c;
+      --card: #121a24;
+      --content: #182230;
+      --border: #243244;
+      --card-border: #1e2a3a;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --link: #60a5fa;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --error: #ef4444;
+    }
+    html.light {
+      --background: #f8fafc;
+      --sidebar: #ffffff;
+      --card: #ffffff;
+      --content: #f1f5f9;
+      --border: #cbd5e1;
+      --card-border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --primary: #1d4ed8;
+      --primary-foreground: #ffffff;
+      --link: #2563eb;
+      --success: #059669;
+      --warning: #d97706;
+      --error: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 14px;
+      background-color: var(--background);
+      color: var(--foreground);
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    input, select, textarea {
+      background-color: var(--content);
+      color: var(--foreground);
+      border: 1px solid var(--border);
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: 2px solid var(--primary);
+      outline-offset: -1px;
+    }
+    .tab-btn[data-active="true"] {
+      background-color: var(--primary);
+      color: var(--primary-foreground);
+      font-weight: 600;
+    }
+    .tab-btn[data-active="false"]:hover {
+      background-color: var(--content);
+    }
+    .fade-in {
+      animation: fadeIn 180ms ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(3px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    canvas { display: block; width: 100%; }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+
+  <!-- TOP HEADER -->
+  <header class="sticky top-0 z-30 bg-[var(--sidebar)] border-b border-[var(--border)]">
+    <div class="max-w-[1380px] mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-bold text-sm shrink-0">
+          VB
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-semibold tracking-tight truncate">Vértice Bot</h1>
+            <span id="env-mode-badge" class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[var(--content)] text-[var(--success)] border border-[var(--border)] shrink-0">
+              Simulação • 0% Risco
+            </span>
+          </div>
+          <p class="text-xs text-[var(--muted-foreground)] truncate hidden sm:block">
+            Automação Cautelosa &amp; Assertiva em 3 Frentes Simultâneas
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <span id="live-feed-pill" class="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">
+          <span class="w-2 h-2 rounded-full bg-[var(--success)]"></span>
+          <span id="live-feed-text">Sincronizando mercado...</span>
+        </span>
+        <button id="btn-theme" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--content)] cursor-pointer">
+          <span id="theme-icon">☀️</span> <span class="hidden sm:inline" id="theme-label">Claro</span>
+        </button>
+        <button id="btn-kill-switch" type="button" title="Zerar posições abertas e travar o robô imediatamente"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[var(--card)] border border-[var(--error)] text-[var(--error)] hover:bg-[var(--error)] hover:text-white transition-colors cursor-pointer">
+          ■ Parada de Emergência
+        </button>
+      </div>
+    </div>
+
+    <!-- CLEAN NAVIGATION BAR -->
+    <nav class="max-w-[1380px] mx-auto px-4 sm:px-6 pb-2.5 flex items-center gap-1.5 overflow-x-auto no-scrollbar" aria-label="Navegação principal">
+      <button class="tab-btn shrink-0 px-3.5 py-1.5 rounded-lg text-xs cursor-pointer" data-tab="desk" data-active="true">Painel do Robô (3 Frentes)</button>
+      <button class="tab-btn shrink-0 px-3.5 py-1.5 rounded-lg text-xs cursor-pointer" data-tab="config" data-active="false">Configurar Frentes &amp; Risco</button>
+      <button class="tab-btn shrink-0 px-3.5 py-1.5 rounded-lg text-xs cursor-pointer" data-tab="history" data-active="false">Histórico &amp; Performance</button>
+      <button class="tab-btn shrink-0 px-3.5 py-1.5 rounded-lg text-xs cursor-pointer" data-tab="real" data-active="false">Conta Real &amp; Prompt Master</button>
+    </nav>
+  </header>
+
+  <main class="max-w-[1380px] mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- ========================================================= -->
+    <!-- TAB 1: PAINEL DO ROBÔ (3 FRENTES SIMULTÂNEAS)             -->
+    <!-- ========================================================= -->
+    <section id="tab-desk" class="tab-panel space-y-6 fade-in">
+
+      <!-- SESSION & MASTER CONTROL BAR -->
+      <div class="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+          <label class="space-y-1 block text-xs">
+            <span class="text-[var(--muted-foreground)] font-medium">Sessão Escolhida para Operar</span>
+            <select id="session-select" class="w-full px-3 py-2 rounded-xl text-xs font-medium">
+              <option value="b3_morning">Pregão B3 — Manhã (09:15 – 12:00 • Maior Liquidez)</option>
+              <option value="b3_afternoon">Pregão B3 — Tarde (14:00 – 17:00 • Seletiva)</option>
+              <option value="ny_session">Sessão Nova York (10:30 – 17:00 • EUA + B3)</option>
+              <option value="global_24h">Sessão Global / Cripto 24h (Contínua)</option>
+            </select>
+          </label>
+          <label class="space-y-1 block text-xs">
+            <span class="text-[var(--muted-foreground)] font-medium">Postura de Cautela do Robô</span>
+            <select id="posture-select" class="w-full px-3 py-2 rounded-xl text-xs font-medium">
+              <option value="ultra">Ultra Cauteloso (Exige 4/4 confirmações • Cooldown longo)</option>
+              <option value="cautious" selected>Cauteloso Assertivo (Padrão • Exige 3/4 confirmações)</option>
+              <option value="balanced">Equilibrado (Exige 3/4 • Ritmo moderado)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3 shrink-0">
+          <div class="text-right hidden sm:block">
+            <div class="text-[11px] text-[var(--muted-foreground)]">Status do Motor</div>
+            <div id="bot-master-status" class="text-xs font-semibold text-[var(--muted-foreground)]">Desativado (Aguardando)</div>
+          </div>
+          <button id="btn-toggle-bot" type="button"
+            class="px-5 py-3 rounded-xl text-xs sm:text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer flex items-center gap-2">
+            <span id="btn-toggle-icon">▶</span>
+            <span id="btn-toggle-text">ATIVAR ROBÔ NA SESSÃO</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- CONSOLIDATED KPI STRIP -->
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div class="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-1">
+          <div class="text-xs text-[var(--muted-foreground)]">Resultado da Sessão (Líquido)</div>
+          <div id="kpi-session-pnl" class="text-2xl font-bold font-mono tabular-nums">R$ 0,00</div>
+          <div id="kpi-session-sub" class="text-xs text-[var(--muted-foreground)] tabular-nums">Meta: R$ 1.200 • Stop: -R$ 600</div>
+        </div>
+        <div class="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-1">
+          <div class="text-xs text-[var(--muted-foreground)]">Assertividade (Win Rate)</div>
+          <div id="kpi-session-wr" class="text-2xl font-bold font-mono tabular-nums">0,0%</div>
+          <div id="kpi-session-wl" class="text-xs text-[var(--muted-foreground)] tabular-nums">0 ganhos • 0 perdas</div>
+        </div>
+        <div class="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-1">
+          <div class="text-xs text-[var(--muted-foreground)]">Frentes Ativas</div>
+          <div id="kpi-active-fronts" class="text-2xl font-bold font-mono tabular-nums">3 / 3</div>
+          <div id="kpi-open-pos" class="text-xs text-[var(--muted-foreground)]">0 posições abertas agora</div>
+        </div>
+        <div class="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-1">
+          <div class="text-xs text-[var(--muted-foreground)]">Sinais Filtrados (Cautela)</div>
+          <div id="kpi-filtered-count" class="text-2xl font-bold font-mono tabular-nums text-[var(--primary)]">0</div>
+          <div class="text-xs text-[var(--muted-foreground)]">Entradas precipitadas evitadas</div>
+        </div>
+      </div>
+
+      <!-- DIDACTIC 5-STAGE WORKFLOW LEGEND -->
+      <div class="p-3.5 rounded-2xl bg-[var(--card)] border border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="font-semibold text-[var(--foreground)]">Ciclo Cauteloso do Robô (sem pressa):</span>
+        <div class="flex flex-wrap items-center gap-2 text-[var(--muted-foreground)]">
+          <span class="px-2 py-0.5 rounded-md bg-[var(--content)]">1. Observa</span><span>→</span>
+          <span class="px-2 py-0.5 rounded-md bg-[var(--content)]">2. Aguarda Confluência</span><span>→</span>
+          <span class="px-2 py-0.5 rounded-md bg-[var(--content)]">3. Valida Risco</span><span>→</span>
+          <span class="px-2 py-0.5 rounded-md bg-[var(--content)]">4. Gerencia Stop/Alvo</span><span>→</span>
+          <span class="px-2 py-0.5 rounded-md bg-[var(--content)]">5. Pausa (Cooldown)</span>
+        </div>
+      </div>
+
+      <!-- 3 SIMULTANEOUS FRONTS GRID -->
+      <div id="fronts-grid" class="grid grid-cols-1 lg:grid-cols-3 gap-4"></div>
+
+      <!-- DIDACTIC DECISION FEED ("POR QUE O ROBÔ ESTÁ FAZENDO ISSO?") -->
+      <div class="p-4 sm:p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold">Explicador Didático ao Vivo — "Por que o Robô agiu assim?"</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">Cada análise, entrada, recusa de sinal ou pausa de proteção é explicada em linguagem simples.</p>
+          </div>
+          <button id="btn-clear-feed" type="button" class="px-2.5 py-1 rounded-lg text-xs bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">Limpar Log</button>
+        </div>
+        <div id="decision-feed" class="space-y-2 max-h-[260px] overflow-y-auto text-xs pr-1"></div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 2: CONFIGURAR FRENTES & GESTÃO DE RISCO               -->
+    <!-- ========================================================= -->
+    <section id="tab-config" class="tab-panel hidden space-y-6 fade-in">
+      <div>
+        <h2 class="text-lg font-semibold tracking-tight">Configuração das 3 Frentes &amp; Travas de Proteção</h2>
+        <p class="text-xs text-[var(--muted-foreground)]">Defina exatamente quanto capital cada frente pode usar e as travas rígidas de segurança da sessão.</p>
+      </div>
+
+      <!-- GLOBAL RISK RULES -->
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4 text-xs">
+        <h3 class="text-sm font-semibold">Travas Globais da Sessão (Proteção contra Dia Ruim)</h3>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <label class="space-y-1 block">
+            <span class="text-[var(--muted-foreground)]">Capital Total Simulado (R$)</span>
+            <input id="cfg-capital" type="number" value="30000" min="1000" step="1000" class="w-full px-3 py-2 rounded-xl tabular-nums" />
+          </label>
+          <label class="space-y-1 block">
+            <span class="text-[var(--muted-foreground)]">Meta Diária (Pausa ao bater • R$)</span>
+            <input id="cfg-goal" type="number" value="1200" min="100" step="100" class="w-full px-3 py-2 rounded-xl tabular-nums" />
+          </label>
+          <label class="space-y-1 block">
+            <span class="text-[var(--muted-foreground)]">Stop Diário Máximo (Trava • R$)</span>
+            <input id="cfg-stop" type="number" value="600" min="100" step="50" class="w-full px-3 py-2 rounded-xl tabular-nums" />
+          </label>
+          <label class="space-y-1 block">
+            <span class="text-[var(--muted-foreground)]">Cooldown Obrigatório (segundos)</span>
+            <input id="cfg-cooldown" type="number" value="14" min="4" max="120" step="2" class="w-full px-3 py-2 rounded-xl tabular-nums" />
+          </label>
+        </div>
+        <div class="flex items-center justify-between pt-1">
+          <span id="cfg-msg" class="text-[var(--success)] font-medium"></span>
+          <button id="btn-save-global-cfg" type="button" class="px-4 py-2 rounded-xl font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
+            Salvar Travas Globais
+          </button>
+        </div>
+      </div>
+
+      <!-- PER-FRONT CONFIG CARDS -->
+      <div id="fronts-config-grid" class="grid grid-cols-1 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 3: HISTÓRICO & PERFORMANCE                            -->
+    <!-- ========================================================= -->
+    <section id="tab-history" class="tab-panel hidden space-y-6 fade-in">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold tracking-tight">Histórico de Operações &amp; Curva de Capital</h2>
+          <p class="text-xs text-[var(--muted-foreground)]">Auditoria completa das operações executadas pelo robô nas 3 frentes (já descontando taxas estimadas).</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-export-csv" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] hover:bg-[var(--content)] cursor-pointer">Exportar CSV</button>
+          <button id="btn-reset-sim" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] hover:text-[var(--error)] cursor-pointer">Zerar Simulação</button>
+        </div>
+      </div>
+
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
+        <div class="flex items-center justify-between text-xs">
+          <h3 class="text-sm font-semibold">Curva de Capital Consolidada (3 Frentes)</h3>
+          <span id="history-summary-label" class="font-mono tabular-nums text-[var(--muted-foreground)]">0 operações</span>
+        </div>
+        <div class="h-[240px] w-full">
+          <canvas id="canvas-bot-equity" class="h-full"></canvas>
+        </div>
+      </div>
+
+      <div class="rounded-2xl bg-[var(--card)] border border-[var(--border)] overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-xs text-left border-collapse tabular-nums">
+            <thead>
+              <tr class="border-b border-[var(--card-border)] bg-[var(--content)] text-[var(--muted-foreground)]">
+                <th class="py-2.5 px-3 font-medium">Hora</th>
+                <th class="py-2.5 px-3 font-medium">Frente</th>
+                <th class="py-2.5 px-3 font-medium">Ativo</th>
+                <th class="py-2.5 px-3 font-medium">Lado</th>
+                <th class="py-2.5 px-3 font-medium text-right">Entrada → Saída</th>
+                <th class="py-2.5 px-3 font-medium">Confluência</th>
+                <th class="py-2.5 px-3 font-medium">Motivo Saída</th>
+                <th class="py-2.5 px-3 font-medium text-right">Líquido</th>
+              </tr>
+            </thead>
+            <tbody id="history-table-body" class="divide-y divide-[var(--card-border)]"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- TAB 4: CONTA REAL (ESTRUTURA PRONTA) & PROMPT MASTER      -->
+    <!-- ========================================================= -->
+    <section id="tab-real" class="tab-panel hidden space-y-6 fade-in">
+      <div>
+        <h2 class="text-lg font-semibold tracking-tight">Estrutura Pronta para Conta Real &amp; Prompt Master</h2>
+        <p class="text-xs text-[var(--muted-foreground)]">O motor de decisão já usa uma interface desacoplada (<code>BrokerAdapter</code>) pronta para trocar do Simulador para execução real com segurança.</p>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+        <!-- BROKER ADAPTER CONFIG -->
+        <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-4">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-semibold">Conector de Execução (BrokerAdapter)</h3>
+            <span class="px-2 py-0.5 rounded bg-[var(--content)] text-[var(--success)] font-medium">PaperBrokerAdapter Ativo</span>
+          </div>
+          <p class="text-[var(--muted-foreground)] leading-relaxed">
+            Para avançar para o <strong>Modo Real</strong> no futuro sem reescrever o robô, basta conectar o endpoint do seu servidor ponte (backend seguro) escolhendo o provedor de cada frente:
+          </p>
+          <div class="space-y-2.5">
+            <label class="space-y-1 block">
+              <span class="text-[var(--muted-foreground)]">Provedor para Conta Real (Futuro)</span>
+              <select id="real-adapter-select" class="w-full px-3 py-2 rounded-xl">
+                <option value="paper">PaperBrokerAdapter — Simulação Local (Ativo)</option>
+                <option value="binance">Binance Live API (Cripto 24h • Mac/Nuvem)</option>
+                <option value="alpaca">Alpaca / Interactive Brokers (Ações EUA • Mac/Nuvem)</option>
+                <option value="b3_bridge">B3 Bridge WebSocket (VPS Windows + MT5 / ProfitDLL)</option>
+              </select>
+            </label>
+            <label class="space-y-1 block">
+              <span class="text-[var(--muted-foreground)]">URL do Servidor Ponte Seguro (WSS / HTTPS)</span>
+              <input id="real-bridge-url" type="url" placeholder="wss://seu-servidor-seguro.com/bot-bridge" class="w-full px-3 py-2 rounded-xl font-mono" />
+            </label>
+          </div>
+          <div class="p-3 rounded-xl bg-[var(--content)] text-[var(--muted-foreground)] leading-relaxed">
+            <strong class="text-[var(--foreground)]">Segurança obrigatória:</strong> Nunca coloque chaves de corretora com permissão de ordem diretamente no navegador público. O app envia o comando assinado para o seu backend, que valida o Stop Diário e roteia na corretora.
+          </div>
+        </div>
+
+        <!-- PRE-LIVE SAFETY CHECKLIST -->
+        <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3">
+          <h3 class="text-sm font-semibold">Checklist Obrigatório Antes de Ligar em Conta Real</h3>
+          <p class="text-[var(--muted-foreground)]">Só libere a chave para o modo real após validar os 4 marcos abaixo:</p>
+          <div id="real-checklist" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <!-- PROMPT MASTER -->
+      <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-semibold">Prompt Master — Especificação Completa do App Robô</h3>
+            <p class="text-[var(--muted-foreground)]">Prompt profissional pronto para reutilizar ou evoluir este robô em qualquer etapa.</p>
+          </div>
+          <button id="btn-copy-prompt" type="button" class="px-3.5 py-1.5 rounded-lg font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer">
+            Copiar Prompt
+          </button>
+        </div>
+        <pre id="prompt-master-box" class="p-4 rounded-xl bg-[var(--content)] border border-[var(--card-border)] whitespace-pre-wrap font-mono text-xs leading-relaxed text-[var(--foreground)] overflow-x-auto"></pre>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ==========================================================
+      // 1. PROMPT MASTER TEXT
+      // ==========================================================
+      const PROMPT_MASTER = `Atue como um arquiteto de software financeiro sênior e engenheiro de trading quantitativo.
+Crie um aplicativo web completo, clean, didático e profissional de Robô de Trading Cauteloso e Assertivo ("Vértice Bot") com as seguintes diretrizes obrigatórias:
+
+1. POSTURA CAUTELOSA E ASSERTIVA (ZERO DESESPERO / ZERO OVERTRADING):
+   - O robô NUNCA deve sair abrindo ordens imediatamente ao ser ligado.
+   - Implemente uma Máquina de Estados visível em 5 estágios por frente:
+     (1) Observando Mercado → (2) Aguardando Confluência → (3) Validando Risco → (4) Posicionado (Stop/Alvo) → (5) Cooldown Obrigatório de Proteção.
+   - Exija múltiplas confirmações independentes (Tendência + VWAP + Volume + Filtro de Volatilidade/Macro) antes de aprovar qualquer entrada.
+   - Inclua modos de cautela selecionáveis: Ultra Cauteloso (4/4), Cauteloso Assertivo (3/4) e Equilibrado.
+
+2. CONTROLE POR SESSÃO E SEGURANÇA MÁXIMA:
+   - Seletor de Sessão de Mercado (Pregão B3 Manhã, Pregão B3 Tarde, Sessão Nova York, Global/Cripto 24h).
+   - Botão principal claro para ATIVAR / DESATIVAR o robô exclusivamente para a sessão escolhida.
+   - Botão de PARADA DE EMERGÊNCIA (Kill Switch) que zera posições abertas e trava novas entradas imediatamente.
+   - Travas automáticas por Meta Diária (lucro) e Stop Diário Máximo (perda).
+
+3. ATUAÇÃO SIMULTÂNEA EM 3 FRENTES INDEPENDENTES:
+   - Frente 1 (Índice/B3: WINJ26 ou PETR4) — Estratégia Pullback VWAP Conservador.
+   - Frente 2 (Câmbio/Dólar: WDOJ26 ou EURUSD) — Estratégia Fluxo & Defesa de Regiões.
+   - Frente 3 (Global/Cripto: BTCUSD ou NAS100/NVDA) — Estratégia Rompimento Confirmado com Volume.
+   - Cada frente deve ter chave individual (Ligar/Desligar), capital alocado, risco % por trade, R:R próprio, mini-gráfico em tempo real e medidor visual de confluência (0/4 a 4/4).
+
+4. MODO SIMULAÇÃO PRIMEIRO, ARQUITETURA PRONTA PARA CONTA REAL:
+   - Iniciar 100% em Modo Simulação (Paper Trading, 0% risco) usando cotações reais públicas (Binance WebSocket para BTC, AwesomeAPI para USD/BRL e EUR/USD).
+   - Desacoplar a execução usando um padrão BrokerAdapter (PaperBrokerAdapter hoje; pronto para plugar LiveBrokerAdapter via backend seguro para Binance, Alpaca/IBKR ou ponte MT5/ProfitDLL).
+
+5. EXPERIÊNCIA DIDÁTICA, INTUITIVA E PREMIUM:
+   - Design institucional clean com tema Claro/Escuro e números tabulares.
+   - Feed "Por que o Robô está agindo assim?" explicando em português claro cada entrada aprovada, cada sinal recusado por cautela e cada pausa de proteção.
+   - Curva de capital consolidada, histórico auditável e exportação CSV.`;
+
+      // ==========================================================
+      // 2. BROKER ADAPTER ARCHITECTURE (PAPER -> READY FOR LIVE)
+      // ==========================================================
+      class PaperBrokerAdapter {
+        constructor() { this.mode = 'SIMULATION'; }
+        placeOrder({ frontId, symbol, side, qty, entry, stop, target, confirmations }) {
+          return {
+            orderId: 'SIM_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+            mode: this.mode,
+            frontId, symbol, side, qty, entry, stop, target, confirmations,
+            openedAt: new Date().toLocaleTimeString('pt-BR', { hour12: false })
+          };
+        }
+        closeOrder(pos, exitPrice, reason, spec) {
+          const diff = pos.side === 'Compra' ? (exitPrice - pos.entry) : (pos.entry - exitPrice);
+          const gross = diff * spec.tickValue * pos.qty;
+          const fees = spec.feePerUnit * pos.qty * 2;
+          return {
+            ...pos,
+            exit: exitPrice,
+            reason,
+            gross,
+            fees,
+            net: gross - fees,
+            closedAt: new Date().toLocaleTimeString('pt-BR', { hour12: false })
+          };
+        }
+      }
+
+      const brokerAdapter = new PaperBrokerAdapter();
+
+      // ==========================================================
+      // 3. ASSETS, STATE & PERSISTENCE
+      // ==========================================================
+      const STORAGE = {
+        cfg: 'vertice_bot_cfg_v1',
+        history: 'vertice_bot_history_v1',
+        checklist: 'vertice_bot_real_chk_v1'
+      };
+
+      const ASSETS = {
+        WINJ26: { name: 'Mini-Índice B3', base: 129450, vol: 55, tickValue: 0.20, feePerUnit: 0.50, decimals: 0, live: false },
+        PETR4:  { name: 'Petrobras PN', base: 38.45, vol: 0.08, tickValue: 1.00, feePerUnit: 0.02, decimals: 2, live: false },
+        WDOJ26: { name: 'Mini-Dólar B3', base: 5765.0, vol: 3.5, tickValue: 10.0, feePerUnit: 1.80, decimals: 1, live: false },
+        EURUSD: { name: 'Euro / Dólar FX', base: 1.0585, vol: 0.0007, tickValue: 100.0, feePerUnit: 0.50, decimals: 4, live: false },
+        BTCUSD: { name: 'Bitcoin / USD', base: 98400, vol: 75, tickValue: 0.05, feePerUnit: 0.60, decimals: 0, live: false },
+        NAS100: { name: 'Nasdaq 100 EUA', base: 21480, vol: 12, tickValue: 1.0, feePerUnit: 1.00, decimals: 1, live: false }
+      };
+
+      const DEFAULT_CONFIG = {
+        capital: 30000,
+        goal: 1200,
+        stop: 600,
+        cooldownSec: 14,
+        session: 'b3_morning',
+        posture: 'cautious',
+        fronts: [
+          { id: 'f1', title: 'Frente 1 • Índice / B3', strategy: 'Pullback VWAP Conservador', enabled: true, asset: 'WINJ26', options: ['WINJ26', 'PETR4'], allocPct: 40, riskPct: 0.8, rr: 2.0 },
+          { id: 'f2', title: 'Frente 2 • Câmbio / Dólar', strategy: 'Fluxo & Defesa de Regiões', enabled: true, asset: 'WDOJ26', options: ['WDOJ26', 'EURUSD'], allocPct: 30, riskPct: 0.7, rr: 2.0 },
+          { id: 'f3', title: 'Frente 3 • Global / Cripto', strategy: 'Rompimento c/ Volume', enabled: true, asset: 'BTCUSD', options: ['BTCUSD', 'NAS100'], allocPct: 30, riskPct: 0.8, rr: 2.2 }
+        ]
+      };
+
+      const DEFAULT_REAL_CHECKLIST = [
+        { id: 'rc1', label: 'Aprovar a estratégia em Modo Simulação por pelo menos 10 pregões', done: false },
+        { id: 'rc2', label: 'Validar Fator de Lucro > 1,40 e Drawdown controlado no histórico', done: false },
+        { id: 'rc3', label: 'Configurar Stop Diário físico diretamente na corretora (dupla trava)', done: false },
+        { id: 'rc4', label: 'Conectar servidor ponte seguro (WSS) sem expor chaves no navegador', done: false }
+      ];
+
+      function loadJSON(key, fb) {
+        try { const r = localStorage.getItem(key); return r ? JSON.parse(r) : JSON.parse(JSON.stringify(fb)); }
+        catch { return JSON.parse(JSON.stringify(fb)); }
+      }
+
+      let config = loadJSON(STORAGE.cfg, DEFAULT_CONFIG);
+      let tradeHistory = loadJSON(STORAGE.history, []);
+      let realChecklist = loadJSON(STORAGE.checklist, DEFAULT_REAL_CHECKLIST);
+
+      let botRunning = false;
+      let emergencyLocked = false;
+      let filteredSignals = 0;
+      let decisionFeed = [
+        { time: nowStr(), kind: 'info', text: 'Sistema inicializado em Modo Simulação (0% risco). Escolha a sessão, revise as 3 frentes e clique em "ATIVAR ROBÔ NA SESSÃO".' }
+      ];
+
+      // Live prices & sparkline series per asset
+      const marketData = {};
+      Object.keys(ASSETS).forEach((sym) => {
+        const a = ASSETS[sym];
+        const pts = [];
+        let p = a.base;
+        for (let i = 0; i < 36; i++) {
+          p += (Math.random() - 0.49) * a.vol * 0.45;
+          pts.push(p);
+        }
+        marketData[sym] = { price: p, vwap: pts.reduce((x, y) => x + y, 0) / pts.length, series: pts };
+      });
+
+      // Runtime state for each of the 3 fronts
+      const frontRuntime = {};
+      config.fronts.forEach((f) => {
+        frontRuntime[f.id] = {
+          stage: 'idle', // idle | observing | confluence | risk | positioned | cooldown
+          stageLabel: 'Em espera (Robô desligado)',
+          checks: { trend: false, vwap: false, volume: false, macro: true },
+          score: 0,
+          position: null,
+          cooldownLeft: 0,
+          pnl: 0,
+          wins: 0,
+          losses: 0,
+          lastNote: 'Aguardando ativação da sessão.'
+        };
+      });
+
+      // Recompute front pnl/wins/losses from saved history
+      tradeHistory.forEach((t) => {
+        const rt = frontRuntime[t.frontId];
+        if (!rt) return;
+        rt.pnl += t.net;
+        if (t.net >= 0) rt.wins++; else rt.losses++;
+      });
+
+      function saveAll() {
+        try {
+          localStorage.setItem(STORAGE.cfg, JSON.stringify(config));
+          localStorage.setItem(STORAGE.history, JSON.stringify(tradeHistory.slice(0, 200)));
+          localStorage.setItem(STORAGE.checklist, JSON.stringify(realChecklist));
+        } catch {}
+      }
+
+      function nowStr() {
+        return new Date().toLocaleTimeString('pt-BR', { hour12: false });
+      }
+
+      function fmtBRL(v, sign = false) {
+        const s = Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (v < 0) return '-R$ ' + s;
+        if (sign && v > 0) return '+R$ ' + s;
+        return 'R$ ' + s;
+      }
+
+      function fmtPrice(v, dec) {
+        return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+      }
+
+      function pushFeed(kind, text) {
+        decisionFeed.unshift({ time: nowStr(), kind, text });
+        if (decisionFeed.length > 60) decisionFeed.pop();
+        renderDecisionFeed();
+      }
+
+      // ==========================================================
+      // 4. REAL PUBLIC FEEDS (BINANCE WS + AWESOMEAPI FX)
+      // ==========================================================
+      async function connectLiveFeeds() {
+        const pill = document.getElementById('live-feed-text');
+        let connected = [];
+        try {
+          const res = await fetch('https://economia.awesomeapi.com.br/json/last/USD-BRL,EUR-USD');
+          if (res.ok) {
+            const d = await res.json();
+            if (d.USDBRL?.bid) {
+              const p = parseFloat(d.USDBRL.bid) * 1000;
+              marketData.WDOJ26.price = p;
+              marketData.WDOJ26.vwap = p * 0.9995;
+              marketData.WDOJ26.series = Array.from({ length: 36 }, (_, i) => p + (Math.sin(i / 4) * 3));
+              ASSETS.WDOJ26.live = true;
+              connected.push('USD/BRL');
+            }
+            if (d.EURUSD?.bid) {
+              const p = parseFloat(d.EURUSD.bid);
+              marketData.EURUSD.price = p;
+              marketData.EURUSD.vwap = p;
+              marketData.EURUSD.series = Array.from({ length: 36 }, () => p);
+              ASSETS.EURUSD.live = true;
+              connected.push('EUR/USD');
+            }
+          }
+        } catch {}
+
+        try {
+          const ws = new WebSocket('wss://stream.binance.com:9443/ws/btcusdt@miniTicker');
+          ws.onmessage = (ev) => {
+            try {
+              const d = JSON.parse(ev.data);
+              const p = parseFloat(d.c);
+              if (!isNaN(p)) {
+                ASSETS.BTCUSD.live = true;
+                marketData.BTCUSD.price = p;
+                marketData.BTCUSD.series.push(p);
+                if (marketData.BTCUSD.series.length > 36) marketData.BTCUSD.series.shift();
+                marketData.BTCUSD.vwap = marketData.BTCUSD.series.reduce((a, b) => a + b, 0) / marketData.BTCUSD.series.length;
+              }
+            } catch {}
+          };
+          connected.push('BTC 0s');
+        } catch {}
+
+        if (pill) {
+          pill.textContent = connected.length ? 'Feeds Reais: ' + connected.join(' • ') : 'Modo Simulação Local';
+        }
+      }
+
+      // ==========================================================
+      // 5. CAUTIOUS & ASSERTIVE 5-STAGE ENGINE (3 FRONTS)
+      // ==========================================================
+      function getRequiredConfirmations() {
+        return config.posture === 'ultra' ? 4 : 3;
+      }
+
+      function getSessionNetPnL() {
+        const closed = tradeHistory.reduce((acc, t) => acc + t.net, 0);
+        let floating = 0;
+        config.fronts.forEach((f) => {
+          const pos = frontRuntime[f.id].position;
+          if (pos) {
+            const spec = ASSETS[f.asset];
+            const cur = marketData[f.asset].price;
+            const diff = pos.side === 'Compra' ? (cur - pos.entry) : (pos.entry - cur);
+            floating += diff * spec.tickValue * pos.qty;
+          }
+        });
+        return closed + floating;
+      }
+
+      function tickSimulationEngine() {
+        // Update non-live market prices gently
+        Object.keys(ASSETS).forEach((sym) => {
+          const a = ASSETS[sym];
+          const m = marketData[sym];
+          if (!a.live) {
+            m.price = Math.max(a.base * 0.85, m.price + (Math.random() - 0.495) * a.vol * 0.42);
+            m.series.push(m.price);
+            if (m.series.length > 36) m.series.shift();
+            m.vwap = m.series.reduce((x, y) => x + y, 0) / m.series.length;
+          }
+        });
+
+        if (!botRunning || emergencyLocked) {
+          renderFronts();
+          renderKPIs();
+          return;
+        }
+
+        // Check global daily goal / daily stop lock
+        const totalPnL = getSessionNetPnL();
+        if (totalPnL >= config.goal) {
+          stopBotWithReason('goal', `Meta diária de ${fmtBRL(config.goal)} atingida! Robô pausado automaticamente para proteger o lucro da sessão.`);
+          return;
+        }
+        if (totalPnL <= -config.stop) {
+          stopBotWithReason('stop', `Stop diário máximo de -${fmtBRL(config.stop)} atingido! Posições encerradas e robô travado para proteger o capital.`);
+          return;
+        }
+
+        const reqConf = getRequiredConfirmations();
+        const cautionProb = config.posture === 'ultra' ? 0.48 : (config.posture === 'cautious' ? 0.56 : 0.64);
+
+        config.fronts.forEach((f) => {
+          const rt = frontRuntime[f.id];
+          if (!f.enabled) {
+            rt.stage = 'idle';
+            rt.stageLabel = 'Frente desativada';
+            return;
+          }
+
+          const spec = ASSETS[f.asset];
+          const m = marketData[f.asset];
+
+          // STAGE 5: COOLDOWN (MANDATORY PAUSE)
+          if (rt.cooldownLeft > 0) {
+            rt.cooldownLeft -= 2;
+            rt.stage = 'cooldown';
+            rt.stageLabel = `5/5 Cooldown de proteção (${Math.max(0, rt.cooldownLeft)}s)`;
+            if (rt.cooldownLeft <= 0) {
+              rt.stage = 'observing';
+              rt.stageLabel = '1/5 Observando mercado';
+              rt.lastNote = 'Pausa concluída. Retomando leitura paciente.';
+            }
+            return;
+          }
+
+          // STAGE 4: POSITIONED (MANAGE STOP / TAKE PROFIT)
+          if (rt.position) {
+            const pos = rt.position;
+            const cur = m.price;
+            let closeReason = null;
+            if (pos.side === 'Compra') {
+              if (cur >= pos.target) closeReason = 'Alvo atingido (Take Profit)';
+              else if (cur <= pos.stop) closeReason = 'Stop Loss técnico acionado';
+            } else {
+              if (cur <= pos.target) closeReason = 'Alvo atingido (Take Profit)';
+              else if (cur >= pos.stop) closeReason = 'Stop Loss técnico acionado';
+            }
+
+            if (closeReason) {
+              const closed = brokerAdapter.closeOrder(pos, cur, closeReason, spec);
+              tradeHistory.unshift(closed);
+              rt.pnl += closed.net;
+              if (closed.net >= 0) rt.wins++; else rt.losses++;
+              rt.position = null;
+              rt.cooldownLeft = config.cooldownSec;
+              rt.stage = 'cooldown';
+              rt.stageLabel = `5/5 Cooldown de proteção (${rt.cooldownLeft}s)`;
+              rt.lastNote = `Encerrado (${closeReason}): ${fmtBRL(closed.net, true)}. Pausa obrigatória ativada.`;
+              pushFeed(closed.net >= 0 ? 'win' : 'loss',
+                `${f.title} (${f.asset}): ${closeReason} → ${fmtBRL(closed.net, true)}. Entrando em cooldown de ${config.cooldownSec}s para evitar impulso.`);
+              saveAll();
+              renderHistory();
+            } else {
+              rt.stage = 'positioned';
+              rt.stageLabel = `4/5 Posicionado (${pos.side})`;
+            }
+            return;
+          }
+
+          // STAGES 1 -> 2 -> 3: PATIENT CONFLUENCE EVALUATION
+          const s = m.series;
+          const emaFast = s.slice(-5).reduce((a, b) => a + b, 0) / 5;
+          const emaSlow = s.slice(-14).reduce((a, b) => a + b, 0) / 14;
+          const trendUp = emaFast > emaSlow;
+          const vwapAligned = trendUp ? (m.price >= m.vwap) : (m.price <= m.vwap);
+          const volConfirm = Math.random() < cautionProb;
+          const macroSafe = Math.random() < 0.88;
+
+          rt.checks = { trend: Math.abs(emaFast - emaSlow) > spec.vol * 0.08, vwap: vwapAligned, volume: volConfirm, macro: macroSafe };
+          rt.score = Object.values(rt.checks).filter(Boolean).length;
+
+          if (rt.score < reqConf) {
+            rt.stage = rt.score >= 2 ? 'confluence' : 'observing';
+            rt.stageLabel = rt.score >= 2 ? `2/5 Aguardando confluência (${rt.score}/4)` : `1/5 Observando mercado (${rt.score}/4)`;
+            if (rt.score === reqConf - 1 && Math.random() < 0.28) {
+              filteredSignals++;
+              const missing = !rt.checks.volume ? 'volume confirmador' : (!rt.checks.vwap ? 'alinhamento com VWAP' : (!rt.checks.macro ? 'filtro macro/volatilidade' : 'força de tendência'));
+              rt.lastNote = `Sinal recusado por cautela (${rt.score}/4): faltou ${missing}.`;
+              pushFeed('filter', `${f.title} (${f.asset}): Entrada ignorada por cautela (${rt.score}/4 confirmações — faltou ${missing}).`);
+            }
+            return;
+          }
+
+          // STAGE 3: VALIDATE RISK & OPEN ORDER CAREFULLY
+          rt.stage = 'risk';
+          rt.stageLabel = '3/5 Validando risco & mão';
+          const side = trendUp ? 'Compra' : 'Venda';
+          const frontCap = config.capital * (f.allocPct / 100);
+          const riskBRL = frontCap * (f.riskPct / 100);
+          const stopDist = Math.max(spec.vol * 0.95, m.price * 0.0007);
+          const targetDist = stopDist * f.rr;
+          const qty = Math.max(1, Math.floor(riskBRL / (stopDist * spec.tickValue)));
+          const stop = side === 'Compra' ? (m.price - stopDist) : (m.price + stopDist);
+          const target = side === 'Compra' ? (m.price + targetDist) : (m.price - targetDist);
+
+          rt.position = brokerAdapter.placeOrder({
+            frontId: f.id, symbol: f.asset, side, qty,
+            entry: m.price, stop, target, confirmations: `${rt.score}/4`
+          });
+          rt.stage = 'positioned';
+          rt.stageLabel = `4/5 Posicionado (${side})`;
+          rt.lastNote = `Entrada ${side} aprovada (${rt.score}/4) • ${qty}x com R:R 1:${f.rr}.`;
+          pushFeed('entry',
+            `${f.title} (${f.asset}): ${side} ${qty}x aprovada com ${rt.score}/4 confirmações! Entrada ${fmtPrice(m.price, spec.decimals)}, Stop ${fmtPrice(stop, spec.decimals)}, Alvo ${fmtPrice(target, spec.decimals)}.`);
+        });
+
+        renderFronts();
+        renderKPIs();
+      }
+
+      function stopBotWithReason(type, message) {
+        botRunning = false;
+        config.fronts.forEach((f) => {
+          const rt = frontRuntime[f.id];
+          if (rt.position) {
+            const spec = ASSETS[f.asset];
+            const closed = brokerAdapter.closeOrder(rt.position, marketData[f.asset].price, type === 'emergency' ? 'Parada de Emergência' : 'Trava Diária', spec);
+            tradeHistory.unshift(closed);
+            rt.pnl += closed.net;
+            if (closed.net >= 0) rt.wins++; else rt.losses++;
+            rt.position = null;
+          }
+          rt.stage = 'idle';
+          rt.stageLabel = type === 'goal' ? 'Meta batida (Pausado)' : (type === 'stop' ? 'Stop diário (Travado)' : 'Desativado');
+        });
+        saveAll();
+        pushFeed(type === 'goal' ? 'win' : 'loss', message);
+        updateMasterToggleUI();
+        renderFronts();
+        renderKPIs();
+        renderHistory();
+      }
+
+      // ==========================================================
+      // 6. RENDERERS
+      // ==========================================================
+      function updateMasterToggleUI() {
+        const btn = document.getElementById('btn-toggle-bot');
+        const txt = document.getElementById('btn-toggle-text');
+        const ico = document.getElementById('btn-toggle-icon');
+        const st = document.getElementById('bot-master-status');
+        if (botRunning) {
+          btn.className = 'px-5 py-3 rounded-xl text-xs sm:text-sm font-semibold bg-[var(--success)] text-white hover:opacity-90 cursor-pointer flex items-center gap-2';
+          ico.textContent = '⏸';
+          txt.textContent = 'DESATIVAR ROBÔ';
+          st.textContent = 'Ativo na sessão (Cauteloso)';
+          st.className = 'text-xs font-semibold text-[var(--success)]';
+        } else {
+          btn.className = 'px-5 py-3 rounded-xl text-xs sm:text-sm font-semibold bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 cursor-pointer flex items-center gap-2';
+          ico.textContent = '▶';
+          txt.textContent = 'ATIVAR ROBÔ NA SESSÃO';
+          st.textContent = emergencyLocked ? 'Travado (Emergência)' : 'Desativado (Aguardando)';
+          st.className = 'text-xs font-semibold ' + (emergencyLocked ? 'text-[var(--error)]' : 'text-[var(--muted-foreground)]');
+        }
+      }
+
+      function renderKPIs() {
+        const net = getSessionNetPnL();
+        const pnlEl = document.getElementById('kpi-session-pnl');
+        pnlEl.textContent = fmtBRL(net, true);
+        pnlEl.className = 'text-2xl font-bold font-mono tabular-nums ' + (net > 0 ? 'text-[var(--success)]' : (net < 0 ? 'text-[var(--error)]' : ''));
+        document.getElementById('kpi-session-sub').textContent = `Meta: ${fmtBRL(config.goal)} • Stop: -${fmtBRL(config.stop)}`;
+
+        const wins = tradeHistory.filter((t) => t.net >= 0).length;
+        const losses = tradeHistory.length - wins;
+        const wr = tradeHistory.length ? (wins / tradeHistory.length) * 100 : 0;
+        document.getElementById('kpi-session-wr').textContent = wr.toFixed(1).replace('.', ',') + '%';
+        document.getElementById('kpi-session-wl').textContent = `${wins} ganhos • ${losses} perdas`;
+
+        const activeCount = config.fronts.filter((f) => f.enabled).length;
+        const openPos = config.fronts.filter((f) => frontRuntime[f.id].position).length;
+        document.getElementById('kpi-active-fronts').textContent = `${activeCount} / 3`;
+        document.getElementById('kpi-open-pos').textContent = `${openPos} ${openPos === 1 ? 'posição aberta' : 'posições abertas'} agora`;
+        document.getElementById('kpi-filtered-count').textContent = String(filteredSignals);
+      }
+
+      function renderFronts() {
+        const grid = document.getElementById('fronts-grid');
+        if (!grid) return;
+        const req = getRequiredConfirmations();
+
+        grid.innerHTML = config.fronts.map((f) => {
+          const rt = frontRuntime[f.id];
+          const spec = ASSETS[f.asset];
+          const m = marketData[f.asset];
+          const pos = rt.position;
+          let floatPnL = 0;
+          if (pos) {
+            const diff = pos.side === 'Compra' ? (m.price - pos.entry) : (pos.entry - m.price);
+            floatPnL = diff * spec.tickValue * pos.qty;
+          }
+
+          const stageColor = rt.stage === 'positioned' ? 'text-[var(--success)]' :
+            (rt.stage === 'cooldown' ? 'text-[var(--warning)]' : (rt.stage === 'confluence' ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)]'));
+
+          const chkBadge = (ok, lbl) => `<span class="px-2 py-0.5 rounded-md text-[11px] border ${ok ? 'bg-[var(--content)] text-[var(--success)] border-[var(--success)]' : 'bg-[var(--content)] text-[var(--muted-foreground)] border-[var(--card-border)]'}">${ok ? '✓' : '○'} ${lbl}</span>`;
+
+          return `
+            <article class="p-4 rounded-2xl bg-[var(--card)] border ${pos ? 'border-[var(--success)]' : 'border-[var(--border)]'} flex flex-col justify-between space-y-3.5 text-xs">
+              <div class="space-y-2.5">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <div class="font-semibold text-sm text-[var(--foreground)]">${f.title}</div>
+                    <div class="text-[var(--muted-foreground)]">${f.strategy}</div>
+                  </div>
+                  <label class="inline-flex items-center gap-1.5 cursor-pointer select-none shrink-0 px-2 py-1 rounded-lg bg-[var(--content)] border border-[var(--border)]">
+                    <input type="checkbox" data-toggle-front="${f.id}" ${f.enabled ? 'checked' : ''} class="accent-[var(--primary)]" />
+                    <span class="font-medium">${f.enabled ? 'ON' : 'OFF'}</span>
+                  </label>
+                </div>
+
+                <!-- ASSET & LIVE PRICE -->
+                <div class="p-3 rounded-xl bg-[var(--content)] flex items-center justify-between gap-2">
+                  <div>
+                    <div class="font-bold text-sm">${f.asset} <span class="text-[11px] font-normal text-[var(--muted-foreground)]">${spec.live ? '• Real' : '• Sim'}</span></div>
+                    <div class="text-[var(--muted-foreground)]">${spec.name}</div>
+                  </div>
+                  <div class="text-right">
+                    <div class="text-base font-bold font-mono tabular-nums">${fmtPrice(m.price, spec.decimals)}</div>
+                    <div class="text-[11px] font-mono text-[var(--muted-foreground)]">VWAP: ${fmtPrice(m.vwap, spec.decimals)}</div>
+                  </div>
+                </div>
+
+                <!-- SPARKLINE -->
+                <div class="h-[52px] w-full">
+                  <canvas id="spark-${f.id}" class="h-full"></canvas>
+                </div>
+
+                <!-- STATE MACHINE STATUS -->
+                <div class="space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="font-semibold ${stageColor}">${rt.stageLabel}</span>
+                    <span class="font-mono text-[var(--muted-foreground)]">Meta: ${req}/4</span>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    ${chkBadge(rt.checks.trend, 'Tendência')}
+                    ${chkBadge(rt.checks.vwap, 'VWAP')}
+                    ${chkBadge(rt.checks.volume, 'Volume')}
+                    ${chkBadge(rt.checks.macro, 'Macro')}
+                  </div>
+                </div>
+
+                ${pos ? `
+                  <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--success)] space-y-1 font-mono tabular-nums">
+                    <div class="flex justify-between">
+                      <span class="font-semibold ${pos.side === 'Compra' ? 'text-[var(--success)]' : 'text-[var(--error)]'}">${pos.side} ${pos.qty}x @ ${fmtPrice(pos.entry, spec.decimals)}</span>
+                      <span class="font-bold ${floatPnL >= 0 ? 'text-[var(--success)]' : 'text-[var(--error)]'}">${fmtBRL(floatPnL, true)}</span>
+                    </div>
+                    <div class="flex justify-between text-[11px] text-[var(--muted-foreground)]">
+                      <span>Stop: ${fmtPrice(pos.stop, spec.decimals)}</span>
+                      <span>Alvo: ${fmtPrice(pos.target, spec.decimals)}</span>
+                    </div>
+                  </div>
+                ` : `
+                  <div class="p-2.5 rounded-xl bg-[var(--content)] text-[var(--muted-foreground)] leading-snug">
+                    ${rt.lastNote}
+                  </div>
+                `}
+              </div>
+
+              <!-- FRONT FOOTER STATS -->
+              <div class="pt-2.5 border-t border-[var(--card-border)] flex items-center justify-between tabular-nums">
+                <span class="text-[var(--muted-foreground)]">${rt.wins}W / ${rt.losses}L • Risco ${f.riskPct}%</span>
+                <span class="font-mono font-semibold ${rt.pnl >= 0 ? 'text-[var(--success)]' : 'text-[var(--error)]'}">${fmtBRL(rt.pnl, true)}</span>
+              </div>
+            </article>
+          `;
+        }).join('');
+
+        grid.querySelectorAll('[data-toggle-front]').forEach((cb) => {
+          cb.addEventListener('change', () => {
+            const f = config.fronts.find((x) => x.id === cb.dataset.toggleFront);
+            if (f) {
+              f.enabled = cb.checked;
+              saveAll();
+              pushFeed('info', `${f.title} foi ${f.enabled ? 'ativada' : 'desativada'} pelo operador.`);
+              renderFronts();
+              renderKPIs();
+            }
+          });
+        });
+
+        config.fronts.forEach((f) => drawSparkline('spark-' + f.id, marketData[f.asset].series, marketData[f.asset].vwap));
+      }
+
+      function drawSparkline(canvasId, series, vwap) {
+        const canvas = document.getElementById(canvasId);
+        if (!canvas || canvas.offsetWidth === 0) return;
+        const dpr = window.devicePixelRatio || 1;
+        const w = canvas.offsetWidth, h = canvas.offsetHeight;
+        canvas.width = w * dpr; canvas.height = h * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+
+        const cs = getComputedStyle(document.documentElement);
+        const colUp = cs.getPropertyValue('--success').trim() || '#10b981';
+        const colDn = cs.getPropertyValue('--error').trim() || '#ef4444';
+        const colWarn = cs.getPropertyValue('--warning').trim() || '#f59e0b';
+
+        const min = Math.min(...series, vwap);
+        const max = Math.max(...series, vwap);
+        const span = Math.max(0.0001, max - min);
+        const yAt = (v) => 6 + ((max - v) / span) * (h - 12);
+
+        // VWAP dashed
+        ctx.save();
+        ctx.setLineDash([3, 3]);
+        ctx.strokeStyle = colWarn;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, yAt(vwap));
+        ctx.lineTo(w, yAt(vwap));
+        ctx.stroke();
+        ctx.restore();
+
+        // Price line
+        const isUp = series[series.length - 1] >= series[0];
+        ctx.beginPath();
+        series.forEach((v, i) => {
+          const x = (i / (series.length - 1)) * w;
+          if (i === 0) ctx.moveTo(x, yAt(v)); else ctx.lineTo(x, yAt(v));
+        });
+        ctx.strokeStyle = isUp ? colUp : colDn;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      }
+
+      function renderDecisionFeed() {
+        const el = document.getElementById('decision-feed');
+        if (!el) return;
+        el.innerHTML = decisionFeed.map((d) => {
+          const badge = d.kind === 'win' ? 'text-[var(--success)]' :
+            (d.kind === 'loss' ? 'text-[var(--error)]' :
+            (d.kind === 'entry' ? 'text-[var(--primary)]' : 'text-[var(--muted-foreground)]'));
+          return `
+            <div class="p-2.5 rounded-xl bg-[var(--content)] flex items-start gap-2.5">
+              <span class="font-mono text-[var(--muted-foreground)] shrink-0">${d.time}</span>
+              <span class="${badge} leading-relaxed">${d.text}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderConfigTab() {
+        document.getElementById('cfg-capital').value = config.capital;
+        document.getElementById('cfg-goal').value = config.goal;
+        document.getElementById('cfg-stop').value = config.stop;
+        document.getElementById('cfg-cooldown').value = config.cooldownSec;
+
+        const grid = document.getElementById('fronts-config-grid');
+        grid.innerHTML = config.fronts.map((f) => `
+          <div class="p-5 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-3 text-xs">
+            <div class="font-semibold text-sm">${f.title}</div>
+            <p class="text-[var(--muted-foreground)]">Estratégia: ${f.strategy}</p>
+            <label class="space-y-1 block">
+              <span class="text-[var(--muted-foreground)]">Ativo desta Frente</span>
+              <select data-fcfg-asset="${f.id}" class="w-full px-3 py-2 rounded-xl">
+                ${f.options.map((opt) => `<option value="${opt}" ${opt === f.asset ? 'selected' : ''}>${opt} — ${ASSETS[opt].name}</option>`).join('')}
+              </select>
+            </label>
+            <div class="grid grid-cols-3 gap-2">
+              <label class="space-y-1 block">
+                <span class="text-[var(--muted-foreground)]">Capital (%)</span>
+                <input type="number" data-fcfg-alloc="${f.id}" value="${f.allocPct}" min="10" max="80" class="w-full px-2.5 py-2 rounded-xl tabular-nums" />
+              </label>
+              <label class="space-y-1 block">
+                <span class="text-[var(--muted-foreground)]">Risco (%)</span>
+                <input type="number" data-fcfg-risk="${f.id}" value="${f.riskPct}" min="0.2" max="2.5" step="0.1" class="w-full px-2.5 py-2 rounded-xl tabular-nums" />
+              </label>
+              <label class="space-y-1 block">
+                <span class="text-[var(--muted-foreground)]">Alvo R:R</span>
+                <input type="number" data-fcfg-rr="${f.id}" value="${f.rr}" min="1.2" max="4" step="0.1" class="w-full px-2.5 py-2 rounded-xl tabular-nums" />
+              </label>
+            </div>
+          </div>
+        `).join('');
+
+        config.fronts.forEach((f) => {
+          grid.querySelector(`[data-fcfg-asset="${f.id}"]`).addEventListener('change', (e) => { f.asset = e.target.value; saveAll(); renderFronts(); });
+          grid.querySelector(`[data-fcfg-alloc="${f.id}"]`).addEventListener('change', (e) => { f.allocPct = Number(e.target.value) || 30; saveAll(); });
+          grid.querySelector(`[data-fcfg-risk="${f.id}"]`).addEventListener('change', (e) => { f.riskPct = Number(e.target.value) || 0.8; saveAll(); });
+          grid.querySelector(`[data-fcfg-rr="${f.id}"]`).addEventListener('change', (e) => { f.rr = Number(e.target.value) || 2.0; saveAll(); });
+        });
+      }
+
+      function renderHistory() {
+        document.getElementById('history-summary-label').textContent = `${tradeHistory.length} operações executadas`;
+        const tbody = document.getElementById('history-table-body');
+        if (!tradeHistory.length) {
+          tbody.innerHTML = '<tr><td colspan="8" class="py-8 text-center text-[var(--muted-foreground)]">Nenhuma operação encerrada ainda. Ative o robô na aba "Painel do Robô" para iniciar a simulação cautelosa.</td></tr>';
+        } else {
+          tbody.innerHTML = tradeHistory.map((t) => {
+            const spec = ASSETS[t.symbol] || { decimals: 2 };
+            const col = t.net >= 0 ? 'text-[var(--success)]' : 'text-[var(--error)]';
+            const fTitle = (config.fronts.find((x) => x.id === t.frontId)?.title || t.frontId).split('•')[0];
+            return `
+              <tr class="hover:bg-[var(--content)]">
+                <td class="py-2.5 px-3 text-[var(--muted-foreground)]">${t.closedAt}</td>
+                <td class="py-2.5 px-3">${fTitle}</td>
+                <td class="py-2.5 px-3 font-semibold">${t.symbol}</td>
+                <td class="py-2.5 px-3 ${t.side === 'Compra' ? 'text-[var(--success)]' : 'text-[var(--error)]'} font-medium">${t.side}</td>
+                <td class="py-2.5 px-3 text-right font-mono">${fmtPrice(t.entry, spec.decimals)} → ${fmtPrice(t.exit, spec.decimals)}</td>
+                <td class="py-2.5 px-3 font-mono">${t.confirmations}</td>
+                <td class="py-2.5 px-3 text-[var(--muted-foreground)]">${t.reason}</td>
+                <td class="py-2.5 px-3 text-right font-mono font-semibold ${col}">${fmtBRL(t.net, true)}</td>
+              </tr>
+            `;
+          }).join('');
+        }
+        drawEquityCurve();
+      }
+
+      function drawEquityCurve() {
+        const canvas = document.getElementById('canvas-bot-equity');
+        if (!canvas || canvas.offsetWidth === 0) return;
+        const dpr = window.devicePixelRatio || 1;
+        const w = canvas.offsetWidth, h = canvas.offsetHeight;
+        canvas.width = w * dpr; canvas.height = h * dpr;
+        const ctx = canvas.getContext('2d');
+        ctx.scale(dpr, dpr);
+        ctx.clearRect(0, 0, w, h);
+
+        const cs = getComputedStyle(document.documentElement);
+        const muted = cs.getPropertyValue('--muted-foreground').trim() || '#94a3b8';
+        const border = cs.getPropertyValue('--card-border').trim() || '#1e2a3a';
+        const colUp = cs.getPropertyValue('--success').trim() || '#10b981';
+        const colDn = cs.getPropertyValue('--error').trim() || '#ef4444';
+
+        const ordered = [...tradeHistory].reverse();
+        const pts = [0];
+        let acc = 0;
+        ordered.forEach((t) => { acc += t.net; pts.push(acc); });
+
+        if (pts.length < 2) {
+          ctx.fillStyle = muted;
+          ctx.font = '12px sans-serif';
+          ctx.fillText('A curva de capital será traçada conforme o robô concluir operações.', 16, h / 2);
+          return;
+        }
+
+        const padL = 64, padR = 16, padT = 16, padB = 24;
+        const cw = w - padL - padR, ch = h - padT - padB;
+        let minV = Math.min(0, ...pts), maxV = Math.max(0, ...pts);
+        const span = Math.max(100, maxV - minV);
+        minV -= span * 0.1; maxV += span * 0.1;
+        const yAt = (v) => padT + ((maxV - v) / (maxV - minV)) * ch;
+
+        ctx.strokeStyle = border; ctx.fillStyle = muted; ctx.font = '12px monospace';
+        for (let g = 0; g <= 3; g++) {
+          const v = minV + ((maxV - minV) * g) / 3;
+          const y = yAt(v);
+          ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+          ctx.textAlign = 'right'; ctx.fillText(fmtBRL(v).replace(',00', ''), padL - 6, y + 4);
+        }
+
+        const last = pts[pts.length - 1];
+        ctx.beginPath();
+        pts.forEach((v, i) => {
+          const x = padL + (i / (pts.length - 1)) * cw;
+          if (i === 0) ctx.moveTo(x, yAt(v)); else ctx.lineTo(x, yAt(v));
+        });
+        ctx.strokeStyle = last >= 0 ? colUp : colDn;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+      }
+
+      function renderRealTab() {
+        document.getElementById('prompt-master-box').textContent = PROMPT_MASTER;
+        const box = document.getElementById('real-checklist');
+        box.innerHTML = realChecklist.map((c) => `
+          <label class="flex items-start gap-2.5 p-2.5 rounded-xl bg-[var(--content)] cursor-pointer select-none">
+            <input type="checkbox" data-rc="${c.id}" ${c.done ? 'checked' : ''} class="mt-0.5 accent-[var(--primary)]" />
+            <span class="${c.done ? 'line-through text-[var(--muted-foreground)]' : 'text-[var(--foreground)]'}">${c.label}</span>
+          </label>
+        `).join('');
+        box.querySelectorAll('[data-rc]').forEach((cb) => {
+          cb.addEventListener('change', () => {
+            const it = realChecklist.find((x) => x.id === cb.dataset.rc);
+            if (it) it.done = cb.checked;
+            saveAll();
+            renderRealTab();
+          });
+        });
+      }
+
+      // ==========================================================
+      // 7. EVENTS & BOOT
+      // ==========================================================
+      function switchTab(tabId) {
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('hidden', p.id !== 'tab-' + tabId));
+        document.querySelectorAll('.tab-btn').forEach((b) => { b.dataset.active = String(b.dataset.tab === tabId); });
+        if (tabId === 'desk') { renderFronts(); renderKPIs(); }
+        if (tabId === 'config') renderConfigTab();
+        if (tabId === 'history') renderHistory();
+        if (tabId === 'real') renderRealTab();
+      }
+
+      function bindEvents() {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => switchTab(b.dataset.tab)));
+
+        // Theme toggle
+        const applyTheme = (mode) => {
+          const isLight = mode === 'light';
+          document.documentElement.classList.toggle('light', isLight);
+          document.getElementById('theme-icon').textContent = isLight ? '🌙' : '☀️';
+          document.getElementById('theme-label').textContent = isLight ? 'Escuro' : 'Claro';
+          renderFronts();
+          drawEquityCurve();
+        };
+        applyTheme(localStorage.getItem('vertice_bot_theme') || 'dark');
+        document.getElementById('btn-theme').addEventListener('click', () => {
+          const next = document.documentElement.classList.contains('light') ? 'dark' : 'light';
+          localStorage.setItem('vertice_bot_theme', next);
+          applyTheme(next);
+        });
+
+        // Session & Posture selectors
+        const sessEl = document.getElementById('session-select');
+        const postEl = document.getElementById('posture-select');
+        sessEl.value = config.session;
+        postEl.value = config.posture;
+        sessEl.addEventListener('change', () => {
+          config.session = sessEl.value;
+          saveAll();
+          pushFeed('info', `Sessão alterada para: ${sessEl.options[sessEl.selectedIndex].text}.`);
+        });
+        postEl.addEventListener('change', () => {
+          config.posture = postEl.value;
+          saveAll();
+          pushFeed('info', `Postura ajustada para: ${postEl.options[postEl.selectedIndex].text}.`);
+          renderFronts();
+        });
+
+        // Master Activate / Deactivate Bot
+        document.getElementById('btn-toggle-bot').addEventListener('click', () => {
+          emergencyLocked = false;
+          botRunning = !botRunning;
+          if (botRunning) {
+            const sessName = sessEl.options[sessEl.selectedIndex].text;
+            pushFeed('entry', `Robô ATIVADO para [${sessName}] em postura ${config.posture.toUpperCase()}. Iniciando leitura paciente nas frentes ligadas (sem entradas imediatas).`);
+          } else {
+            pushFeed('info', 'Robô DESATIVADO pelo operador. Nenhuma nova entrada será aberta.');
+          }
+          updateMasterToggleUI();
+          renderFronts();
+        });
+
+        // Emergency Kill Switch
+        document.getElementById('btn-kill-switch').addEventListener('click', () => {
+          emergencyLocked = true;
+          stopBotWithReason('emergency', 'PARADA DE EMERGÊNCIA acionada! Todas as posições simuladas foram zeradas e o robô foi travado.');
+        });
+
+        document.getElementById('btn-clear-feed').addEventListener('click', () => {
+          decisionFeed = [];
+          renderDecisionFeed();
+        });
+
+        // Save global config
+        document.getElementById('btn-save-global-cfg').addEventListener('click', () => {
+          config.capital = Math.max(1000, Number(document.getElementById('cfg-capital').value) || 30000);
+          config.goal = Math.max(100, Number(document.getElementById('cfg-goal').value) || 1200);
+          config.stop = Math.max(100, Number(document.getElementById('cfg-stop').value) || 600);
+          config.cooldownSec = Math.max(4, Number(document.getElementById('cfg-cooldown').value) || 14);
+          saveAll();
+          renderKPIs();
+          const msg = document.getElementById('cfg-msg');
+          msg.textContent = 'Travas globais salvas com sucesso.';
+          setTimeout(() => { msg.textContent = ''; }, 3000);
+        });
+
+        // Export CSV & Reset
+        document.getElementById('btn-export-csv').addEventListener('click', () => {
+          const h = ['Hora', 'Frente', 'Ativo', 'Lado', 'Qtd', 'Entrada', 'Saida', 'Confluencia', 'Motivo', 'Liquido_BRL'];
+          const rows = tradeHistory.map((t) => [t.closedAt, t.frontId, t.symbol, t.side, t.qty, t.entry, t.exit, t.confirmations, `"${t.reason}"`, t.net.toFixed(2)].join(','));
+          const blob = new Blob([[h.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a'); a.href = url; a.download = 'vertice_bot_simulacao.csv'; a.click();
+          URL.revokeObjectURL(url);
+        });
+
+        document.getElementById('btn-reset-sim').addEventListener('click', () => {
+          tradeHistory = [];
+          filteredSignals = 0;
+          config.fronts.forEach((f) => {
+            frontRuntime[f.id].pnl = 0; frontRuntime[f.id].wins = 0; frontRuntime[f.id].losses = 0; frontRuntime[f.id].position = null;
+          });
+          saveAll();
+          renderFronts();
+          renderKPIs();
+          renderHistory();
+        });
+
+        // Copy Prompt Master
+        document.getElementById('btn-copy-prompt').addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(PROMPT_MASTER);
+            const btn = document.getElementById('btn-copy-prompt');
+            btn.textContent = '✓ Prompt Copiado!';
+            setTimeout(() => { btn.textContent = 'Copiar Prompt'; }, 2500);
+          } catch {}
+        });
+
+        window.addEventListener('resize', () => {
+          renderFronts();
+          drawEquityCurve();
+        });
+      }
+
+      // Boot
+      bindEvents();
+      updateMasterToggleUI();
+      renderFronts();
+      renderKPIs();
+      renderDecisionFeed();
+      renderRealTab();
+      connectLiveFeeds();
+      setInterval(tickSimulationEngine, 2000);
+    })();
+  </script>
+</body>
+</html>
