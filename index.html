@@ -168,9 +168,15 @@
       <!-- CONSOLIDATED KPI STRIP -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div class="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-1">
-          <div class="text-xs text-[var(--muted-foreground)]">Resultado da Sessão (Líquido)</div>
-          <div id="kpi-session-pnl" class="text-2xl font-bold font-mono tabular-nums">R$ 0,00</div>
-          <div id="kpi-session-sub" class="text-xs text-[var(--muted-foreground)] tabular-nums">Meta: R$ 1.200 • Stop: -R$ 600</div>
+          <div class="flex items-center justify-between text-xs text-[var(--muted-foreground)]">
+            <span>Saldo da Carteira</span>
+            <span id="kpi-balance-pct" class="font-mono tabular-nums font-semibold">0,00%</span>
+          </div>
+          <div id="kpi-wallet-balance" class="text-2xl font-bold font-mono tabular-nums">R$ 30.000,00</div>
+          <div class="text-xs text-[var(--muted-foreground)] tabular-nums flex flex-wrap items-center gap-x-2">
+            <span>Sessão: <strong id="kpi-session-pnl" class="font-mono">R$ 0,00</strong></span>
+            <span id="kpi-session-sub">• Meta: R$ 1.200</span>
+          </div>
         </div>
         <div class="p-4 rounded-2xl bg-[var(--card)] border border-[var(--border)] space-y-1">
           <div class="text-xs text-[var(--muted-foreground)]">Assertividade (Win Rate)</div>
@@ -895,10 +901,19 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
 
       function renderKPIs() {
         const net = getSessionNetPnL();
+        const balance = config.capital + net;
+        const pct = config.capital > 0 ? (net / config.capital) * 100 : 0;
+        const balEl = document.getElementById('kpi-wallet-balance');
+        const pctEl = document.getElementById('kpi-balance-pct');
+        if (balEl) balEl.textContent = fmtBRL(balance);
+        if (pctEl) {
+          pctEl.textContent = (pct >= 0 ? '+' : '') + pct.toFixed(2).replace('.', ',') + '%';
+          pctEl.className = 'font-mono tabular-nums font-semibold ' + (net > 0 ? 'text-[var(--success)]' : (net < 0 ? 'text-[var(--error)]' : 'text-[var(--muted-foreground)]'));
+        }
         const pnlEl = document.getElementById('kpi-session-pnl');
         pnlEl.textContent = fmtBRL(net, true);
-        pnlEl.className = 'text-2xl font-bold font-mono tabular-nums ' + (net > 0 ? 'text-[var(--success)]' : (net < 0 ? 'text-[var(--error)]' : ''));
-        document.getElementById('kpi-session-sub').textContent = `Meta: ${fmtBRL(config.goal)} • Stop: -${fmtBRL(config.stop)}`;
+        pnlEl.className = 'font-mono ' + (net > 0 ? 'text-[var(--success)]' : (net < 0 ? 'text-[var(--error)]' : ''));
+        document.getElementById('kpi-session-sub').textContent = `• Meta: ${fmtBRL(config.goal)} • Stop: -${fmtBRL(config.stop)}`;
 
         const wins = tradeHistory.filter((t) => t.net >= 0).length;
         const losses = tradeHistory.length - wins;
