@@ -516,6 +516,8 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
       let emergencyLocked = false;
       let filteredSignals = 0;
       let focusedFrontId = null;
+      let chartZoomWindow = 36; // 12 (max zoom in) .. 120 (max zoom out)
+      let chartTall = false;
       let decisionFeed = [
         { time: nowStr(), kind: 'info', text: 'Sistema inicializado em Modo Simulação (0% risco). Escolha a sessão, revise as 3 frentes e clique em "ATIVAR ROBÔ NA SESSÃO".' }
       ];
@@ -526,7 +528,7 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
         const a = ASSETS[sym];
         const pts = [];
         let p = a.base;
-        for (let i = 0; i < 36; i++) {
+        for (let i = 0; i < 120; i++) {
           p += (Math.random() - 0.49) * a.vol * 0.45;
           pts.push(p);
         }
@@ -601,7 +603,7 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
               const p = parseFloat(d.USDBRL.bid) * 1000;
               marketData.WDOJ26.price = p;
               marketData.WDOJ26.vwap = p * 0.9995;
-              marketData.WDOJ26.series = Array.from({ length: 36 }, (_, i) => p + (Math.sin(i / 4) * 3));
+              marketData.WDOJ26.series = Array.from({ length: 120 }, (_, i) => p + (Math.sin(i / 4) * 3));
               ASSETS.WDOJ26.live = true;
               connected.push('USD/BRL');
             }
@@ -609,7 +611,7 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
               const p = parseFloat(d.EURUSD.bid);
               marketData.EURUSD.price = p;
               marketData.EURUSD.vwap = p;
-              marketData.EURUSD.series = Array.from({ length: 36 }, () => p);
+              marketData.EURUSD.series = Array.from({ length: 120 }, () => p);
               ASSETS.EURUSD.live = true;
               connected.push('EUR/USD');
             }
@@ -625,7 +627,7 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
               ASSETS.BTCUSD.live = true;
               marketData.BTCUSD.price = bp;
               marketData.BTCUSD.vwap = bp;
-              marketData.BTCUSD.series = Array.from({ length: 36 }, (_, i) => bp + Math.sin(i / 5) * (bp * 0.0004));
+              marketData.BTCUSD.series = Array.from({ length: 120 }, (_, i) => bp + Math.sin(i / 5) * (bp * 0.0004));
             }
           }
         } catch {}
@@ -640,11 +642,11 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
                 ASSETS.BTCUSD.live = true;
                 marketData.BTCUSD.price = p;
                 if (firstLive) {
-                  marketData.BTCUSD.series = Array.from({ length: 36 }, (_, i) => p + Math.sin(i / 5) * (p * 0.0004));
+                  marketData.BTCUSD.series = Array.from({ length: 120 }, (_, i) => p + Math.sin(i / 5) * (p * 0.0004));
                   marketData.BTCUSD.vwap = p;
                 } else {
                   marketData.BTCUSD.series.push(p);
-                  if (marketData.BTCUSD.series.length > 36) marketData.BTCUSD.series.shift();
+                  if (marketData.BTCUSD.series.length > 120) marketData.BTCUSD.series.shift();
                   marketData.BTCUSD.vwap = marketData.BTCUSD.series.reduce((a, b) => a + b, 0) / marketData.BTCUSD.series.length;
                 }
               }
@@ -688,7 +690,7 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
           if (!a.live) {
             m.price = Math.max(a.base * 0.85, m.price + (Math.random() - 0.495) * a.vol * 0.42);
             m.series.push(m.price);
-            if (m.series.length > 36) m.series.shift();
+            if (m.series.length > 120) m.series.shift();
             m.vwap = m.series.reduce((x, y) => x + y, 0) / m.series.length;
           }
         });
@@ -1007,9 +1009,20 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
                 </div>
               </div>
 
-              <!-- CHART (EXPANDED OR SPARKLINE) -->
-              <div data-focus-front="${isExpanded ? '' : f.id}" class="${isExpanded ? 'h-[190px]' : 'h-[52px] cursor-pointer'} w-full rounded-xl ${isExpanded ? 'bg-[var(--content)] p-2 border border-[var(--card-border)]' : ''}">
-                <canvas id="spark-${f.id}" class="h-full"></canvas>
+              <!-- CHART (EXPANDED WITH ZOOM OR SPARKLINE) -->
+              ${isExpanded ? `
+                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]" data-stop-focus="1">
+                  <span id="zoom-readout" class="text-[var(--muted-foreground)] font-mono tabular-nums">Zoom: últimos ${chartZoomWindow} ticks (use + / − ou scroll)</span>
+                  <div class="flex items-center gap-1">
+                    <button type="button" id="btn-zoom-in" title="Aproximar (Zoom In)" class="px-2 py-0.5 rounded-md bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] font-bold cursor-pointer">＋</button>
+                    <button type="button" id="btn-zoom-out" title="Afastar (Zoom Out)" class="px-2 py-0.5 rounded-md bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] font-bold cursor-pointer">－</button>
+                    <button type="button" id="btn-zoom-reset" title="Resetar Zoom" class="px-2 py-0.5 rounded-md bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">100%</button>
+                    <button type="button" id="btn-zoom-tall" title="Alternar altura do gráfico" class="px-2 py-0.5 rounded-md bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">${chartTall ? 'Altura −' : 'Altura +'}</button>
+                  </div>
+                </div>
+              ` : ''}
+              <div data-focus-front="${isExpanded ? '' : f.id}" class="${isExpanded ? (chartTall ? 'h-[320px]' : 'h-[210px]') : 'h-[52px] cursor-pointer'} w-full rounded-xl ${isExpanded ? 'bg-[var(--content)] p-2 border border-[var(--card-border)]' : ''}">
+                <canvas id="spark-${f.id}" class="h-full ${isExpanded ? 'cursor-crosshair' : ''}"></canvas>
               </div>
 
               <!-- STATE MACHINE STATUS -->
@@ -1113,10 +1126,37 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
           });
         });
 
-        // Draw sparklines / expanded chart
+        // Bind zoom toolbar buttons on expanded front
+        const applyZoom = (nextWin) => {
+          chartZoomWindow = Math.max(10, Math.min(120, nextWin));
+          const rEl = document.getElementById("zoom-readout");
+          if (rEl) rEl.textContent = `Zoom: últimos ${chartZoomWindow} ticks (use + / − ou scroll)`;
+          const f = config.fronts.find((x) => x.id === focusedFrontId);
+          if (f) {
+            const s = marketData[f.asset].series.slice(-chartZoomWindow);
+            drawSparkline("spark-" + f.id, s, marketData[f.asset].vwap, frontRuntime[f.id].position, true, ASSETS[f.asset].decimals);
+          }
+        };
+        document.getElementById("btn-zoom-in")?.addEventListener("click", (e) => { e.stopPropagation(); applyZoom(Math.round(chartZoomWindow * 0.7)); });
+        document.getElementById("btn-zoom-out")?.addEventListener("click", (e) => { e.stopPropagation(); applyZoom(Math.round(chartZoomWindow * 1.4)); });
+        document.getElementById("btn-zoom-reset")?.addEventListener("click", (e) => { e.stopPropagation(); applyZoom(36); });
+        document.getElementById("btn-zoom-tall")?.addEventListener("click", (e) => { e.stopPropagation(); chartTall = !chartTall; renderFronts(); });
+
+        // Draw sparklines / expanded chart (applying zoom slice to expanded front)
         config.fronts.forEach((f) => {
           const isExp = f.id === focusedFrontId;
-          drawSparkline('spark-' + f.id, marketData[f.asset].series, marketData[f.asset].vwap, isExp ? frontRuntime[f.id].position : null, isExp, ASSETS[f.asset].decimals);
+          const fullSeries = marketData[f.asset].series;
+          const sliced = isExp ? fullSeries.slice(-chartZoomWindow) : fullSeries.slice(-36);
+          drawSparkline("spark-" + f.id, sliced, marketData[f.asset].vwap, isExp ? frontRuntime[f.id].position : null, isExp, ASSETS[f.asset].decimals);
+          if (isExp) {
+            const cv = document.getElementById("spark-" + f.id);
+            if (cv) {
+              cv.addEventListener("wheel", (ev) => {
+                ev.preventDefault();
+                applyZoom(ev.deltaY < 0 ? Math.round(chartZoomWindow * 0.85) : Math.round(chartZoomWindow * 1.18));
+              }, { passive: false });
+            }
+          }
         });
       }
 
