@@ -1040,11 +1040,11 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
               <!-- CHART (EXPANDED WITH ZOOM OR SPARKLINE) -->
               ${isExpanded ? `
                 <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]" data-stop-focus="1">
-                  <span id="zoom-readout" class="text-[var(--muted-foreground)] font-mono tabular-nums">Zoom: últimos ${chartZoomWindow} ticks (use + / − ou scroll)</span>
+                  <span id="zoom-readout" class="text-[var(--muted-foreground)] font-mono tabular-nums">Zoom ${Math.round((36 / chartZoomWindow) * 100)}% • últimos ${chartZoomWindow} ticks (use + / − ou scroll)</span>
                   <div class="flex items-center gap-1">
                     <button type="button" id="btn-zoom-in" title="Aproximar (Zoom In)" class="px-2 py-0.5 rounded-md bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] font-bold cursor-pointer">＋</button>
                     <button type="button" id="btn-zoom-out" title="Afastar (Zoom Out)" class="px-2 py-0.5 rounded-md bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] font-bold cursor-pointer">－</button>
-                    <button type="button" id="btn-zoom-reset" title="Resetar Zoom" class="px-2 py-0.5 rounded-md bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">100%</button>
+                    <button type="button" id="btn-zoom-reset" title="Clique para voltar a 100%" class="px-2 py-0.5 rounded-md bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] font-mono tabular-nums cursor-pointer">${Math.round((36 / chartZoomWindow) * 100)}%</button>
                     <button type="button" id="btn-zoom-tall" title="Alternar altura do gráfico" class="px-2 py-0.5 rounded-md bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] cursor-pointer">${chartTall ? 'Altura −' : 'Altura +'}</button>
                   </div>
                 </div>
@@ -1157,8 +1157,11 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
         // Bind zoom toolbar buttons on expanded front
         const applyZoom = (nextWin) => {
           chartZoomWindow = Math.max(10, Math.min(120, nextWin));
+          const pct = Math.round((36 / chartZoomWindow) * 100);
           const rEl = document.getElementById("zoom-readout");
-          if (rEl) rEl.textContent = `Zoom: últimos ${chartZoomWindow} ticks (use + / − ou scroll)`;
+          if (rEl) rEl.textContent = `Zoom ${pct}% • últimos ${chartZoomWindow} ticks (use + / − ou scroll)`;
+          const bReset = document.getElementById("btn-zoom-reset");
+          if (bReset) bReset.textContent = `${pct}%`;
           const f = config.fronts.find((x) => x.id === focusedFrontId);
           if (f) {
             const s = marketData[f.asset].series.slice(-chartZoomWindow);
