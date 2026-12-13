@@ -590,17 +590,36 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
         } catch {}
 
         try {
+          const bRes = await fetch("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT");
+          if (bRes.ok) {
+            const bd = await bRes.json();
+            const bp = parseFloat(bd.price);
+            if (!isNaN(bp)) {
+              ASSETS.BTCUSD.live = true;
+              marketData.BTCUSD.price = bp;
+              marketData.BTCUSD.vwap = bp;
+              marketData.BTCUSD.series = Array.from({ length: 36 }, (_, i) => bp + Math.sin(i / 5) * (bp * 0.0004));
+            }
+          }
+        } catch {}
+        try {
           const ws = new WebSocket('wss://stream.binance.com:9443/ws/btcusdt@miniTicker');
           ws.onmessage = (ev) => {
             try {
               const d = JSON.parse(ev.data);
               const p = parseFloat(d.c);
               if (!isNaN(p)) {
+                const firstLive = !ASSETS.BTCUSD.live;
                 ASSETS.BTCUSD.live = true;
                 marketData.BTCUSD.price = p;
-                marketData.BTCUSD.series.push(p);
-                if (marketData.BTCUSD.series.length > 36) marketData.BTCUSD.series.shift();
-                marketData.BTCUSD.vwap = marketData.BTCUSD.series.reduce((a, b) => a + b, 0) / marketData.BTCUSD.series.length;
+                if (firstLive) {
+                  marketData.BTCUSD.series = Array.from({ length: 36 }, (_, i) => p + Math.sin(i / 5) * (p * 0.0004));
+                  marketData.BTCUSD.vwap = p;
+                } else {
+                  marketData.BTCUSD.series.push(p);
+                  if (marketData.BTCUSD.series.length > 36) marketData.BTCUSD.series.shift();
+                  marketData.BTCUSD.vwap = marketData.BTCUSD.series.reduce((a, b) => a + b, 0) / marketData.BTCUSD.series.length;
+                }
               }
             } catch {}
           };
@@ -705,7 +724,8 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
             }
 
             if (closeReason) {
-              const closed = brokerAdapter.closeOrder(pos, cur, closeReason, spec);
+              const execExit = closeReason.includes("Stop") ? pos.stop : (closeReason.includes("Alvo") ? pos.target : cur);
+              const closed = brokerAdapter.closeOrder(pos, execExit, closeReason, spec);
               tradeHistory.unshift(closed);
               rt.pnl += closed.net;
               if (closed.net >= 0) rt.wins++; else rt.losses++;
@@ -754,7 +774,7 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
           rt.stageLabel = '3/5 Validando risco & mão';
           const side = trendUp ? 'Compra' : 'Venda';
           const frontCap = config.capital * (f.allocPct / 100);
-          const riskBRL = frontCap * (f.riskPct / 100);
+          const riskBRL = Math.min(frontCap * (f.riskPct / 100), config.stop * 0.5);
           const stopDist = Math.max(spec.vol * 0.95, m.price * 0.0007);
           const targetDist = stopDist * f.rr;
           const qty = Math.max(1, Math.floor(riskBRL / (stopDist * spec.tickValue)));
