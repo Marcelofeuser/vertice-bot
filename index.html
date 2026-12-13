@@ -920,7 +920,7 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
         const frontLogs = decisionFeed.filter((d) => d.text.includes(f.asset) || d.text.includes(f.title.split('•')[0].trim())).slice(0, 4);
 
         return `
-          <article class="p-${isExpanded ? '5' : '4'} rounded-2xl bg-[var(--card)] border ${pos ? 'border-[var(--success)]' : (isExpanded ? 'border-[var(--primary)]' : 'border-[var(--border)]')} flex flex-col justify-between space-y-3.5 text-xs">
+          <article data-focus-front="${isExpanded ? '' : f.id}" class="p-${isExpanded ? '5' : '4'} rounded-2xl bg-[var(--card)] border ${pos ? 'border-[var(--success)]' : (isExpanded ? 'border-[var(--primary)]' : 'border-[var(--border)]')} ${isExpanded ? '' : 'hover:border-[var(--primary)] cursor-pointer'} transition-colors flex flex-col justify-between space-y-3.5 text-xs">
             <div class="space-y-3">
               <div class="flex items-start justify-between gap-2">
                 <div data-focus-front="${isExpanded ? '' : f.id}" class="${isExpanded ? '' : 'cursor-pointer hover:opacity-85'}">
@@ -932,7 +932,7 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
                     class="px-2 py-1 rounded-lg bg-[var(--content)] border border-[var(--border)] hover:border-[var(--primary)] text-[11px] font-medium cursor-pointer">
                     ${isExpanded ? '⤡ Grade 3x' : '⤢ Expandir'}
                   </button>
-                  <label class="inline-flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded-lg bg-[var(--content)] border border-[var(--border)]">
+                  <label data-stop-focus="1" class="inline-flex items-center gap-1.5 cursor-pointer select-none px-2 py-1 rounded-lg bg-[var(--content)] border border-[var(--border)]">
                     <input type="checkbox" data-toggle-front="${f.id}" ${f.enabled ? 'checked' : ''} class="accent-[var(--primary)]" />
                     <span class="font-medium">${f.enabled ? 'ON' : 'OFF'}</span>
                   </label>
@@ -1011,10 +1011,10 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
         if (focusedFrontId && config.fronts.some((f) => f.id === focusedFrontId)) {
           const mainFront = config.fronts.find((f) => f.id === focusedFrontId);
           const sideFronts = config.fronts.filter((f) => f.id !== focusedFrontId);
-          grid.className = 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-start';
+          grid.className = 'grid grid-cols-1 md:grid-cols-12 gap-4 items-start';
           grid.innerHTML = `
-            <div class="lg:col-span-8">${buildFrontCardHTML(mainFront, 'expanded')}</div>
-            <div class="lg:col-span-4 space-y-3">
+            <div class="md:col-span-8">${buildFrontCardHTML(mainFront, 'expanded')}</div>
+            <div class="md:col-span-4 space-y-3">
               <div class="text-xs font-medium text-[var(--muted-foreground)] px-1 flex items-center justify-between">
                 <span>Outras Frentes (clique para expandir)</span>
                 <button type="button" data-focus-front="CLEAR" class="text-[var(--link)] hover:underline cursor-pointer">Ver 3 iguais</button>
