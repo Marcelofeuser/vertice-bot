@@ -834,21 +834,33 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
 
       function stopBotWithReason(type, message) {
         botRunning = false;
+        let closedCount = 0;
         config.fronts.forEach((f) => {
           const rt = frontRuntime[f.id];
           if (rt.position) {
             const spec = ASSETS[f.asset];
-            const closed = brokerAdapter.closeOrder(rt.position, marketData[f.asset].price, type === 'emergency' ? 'Parada de Emergência' : 'Trava Diária', spec);
+            const reasonLabel = type === 'emergency'
+              ? 'Parada de Emergência'
+              : (type === 'manual' ? 'Desativado pelo operador' : 'Trava Diária');
+            const closed = brokerAdapter.closeOrder(rt.position, marketData[f.asset].price, reasonLabel, spec);
             tradeHistory.unshift(closed);
             rt.pnl += closed.net;
             if (closed.net >= 0) rt.wins++; else rt.losses++;
             rt.position = null;
+            closedCount++;
           }
           rt.stage = 'idle';
-          rt.stageLabel = type === 'goal' ? 'Meta batida (Pausado)' : (type === 'stop' ? 'Stop diário (Travado)' : 'Desativado');
+          rt.cooldownLeft = 0;
+          rt.stageLabel = type === 'goal'
+            ? 'Meta batida (Pausado)'
+            : (type === 'stop' ? 'Stop diário (Travado)' : 'Em espera (Robô desligado)');
+          rt.lastNote = type === 'manual' ? 'Robô desativado pelo operador.' : rt.lastNote;
         });
         saveAll();
-        pushFeed(type === 'goal' ? 'win' : 'loss', message);
+        const extra = (type === 'manual' && closedCount > 0)
+          ? ` ${closedCount} posição(ões) aberta(s) encerrada(s) a mercado e contabilizada(s) no saldo.`
+          : '';
+        pushFeed(type === 'goal' ? 'win' : (type === 'manual' ? 'info' : 'loss'), message + extra);
         updateMasterToggleUI();
         renderFronts();
         renderKPIs();
@@ -1467,15 +1479,15 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
         // Master Activate / Deactivate Bot
         document.getElementById('btn-toggle-bot').addEventListener('click', () => {
           emergencyLocked = false;
-          botRunning = !botRunning;
-          if (botRunning) {
+          if (!botRunning) {
+            botRunning = true;
             const sessName = sessEl.options[sessEl.selectedIndex].text;
             pushFeed('entry', `Robô ATIVADO para [${sessName}] em postura ${config.posture.toUpperCase()}. Iniciando leitura paciente nas frentes ligadas (sem entradas imediatas).`);
+            updateMasterToggleUI();
+            renderFronts();
           } else {
-            pushFeed('info', 'Robô DESATIVADO pelo operador. Nenhuma nova entrada será aberta.');
+            stopBotWithReason('manual', 'Robô DESATIVADO pelo operador. Nenhuma nova entrada será aberta.');
           }
-          updateMasterToggleUI();
-          renderFronts();
         });
 
         // Emergency Kill Switch
