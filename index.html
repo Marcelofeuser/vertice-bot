@@ -703,6 +703,35 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
         });
 
         if (!botRunning || emergencyLocked) {
+          config.fronts.forEach((f) => {
+            const rt = frontRuntime[f.id];
+            if (!rt.position) return;
+            const spec = ASSETS[f.asset];
+            const pos = rt.position;
+            const cur = marketData[f.asset].price;
+            let closeReason = null;
+            if (pos.side === 'Compra') {
+              if (cur >= pos.target) closeReason = 'Alvo atingido (Manual)';
+              else if (cur <= pos.stop) closeReason = 'Stop Loss acionado (Manual)';
+            } else {
+              if (cur <= pos.target) closeReason = 'Alvo atingido (Manual)';
+              else if (cur >= pos.stop) closeReason = 'Stop Loss acionado (Manual)';
+            }
+            if (closeReason) {
+              const execExit = closeReason.includes('Stop') ? pos.stop : pos.target;
+              const closed = brokerAdapter.closeOrder(pos, execExit, closeReason, spec);
+              tradeHistory.unshift(closed);
+              rt.pnl += closed.net;
+              if (closed.net >= 0) rt.wins++; else rt.losses++;
+              rt.position = null;
+              rt.stage = 'idle';
+              rt.stageLabel = 'Em espera (Robô desligado)';
+              rt.lastNote = `Manual encerrado (${closeReason}): ${fmtBRL(closed.net, true)}.`;
+              pushFeed(closed.net >= 0 ? 'win' : 'loss', `${f.title} (${f.asset}): ${closeReason} → ${fmtBRL(closed.net, true)}.`);
+              saveAll();
+              renderHistory();
+            }
+          });
           renderFronts();
           renderKPIs();
           return;
@@ -862,6 +891,55 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
           : '';
         pushFeed(type === 'goal' ? 'win' : (type === 'manual' ? 'info' : 'loss'), message + extra);
         updateMasterToggleUI();
+        renderFronts();
+        renderKPIs();
+        renderHistory();
+      }
+
+      function openManualTrade(frontId, side) {
+        const f = config.fronts.find((x) => x.id === frontId);
+        if (!f) return;
+        const rt = frontRuntime[f.id];
+        if (rt.position) return;
+        const spec = ASSETS[f.asset];
+        const m = marketData[f.asset];
+        const stopDist = spec.vol * 1.6;
+        const allocBRL = config.capital * (f.allocPct / 100);
+        const riskBRL = Math.min(allocBRL * (f.riskPct / 100), Math.max(25, config.stop * 0.5));
+        const perUnitRisk = Math.max(1, stopDist * spec.tickValue);
+        const qty = Math.max(1, Math.min(10, Math.floor(riskBRL / perUnitRisk)));
+        const stop = side === 'Compra' ? m.price - stopDist : m.price + stopDist;
+        const target = side === 'Compra' ? m.price + stopDist * f.rr : m.price - stopDist * f.rr;
+
+        rt.position = brokerAdapter.placeOrder({
+          frontId: f.id, symbol: f.asset, side, qty, entry: m.price, stop, target, confirmations: 'Manual'
+        });
+        rt.cooldownLeft = 0;
+        rt.stage = 'positioned';
+        rt.stageLabel = `Manual (${side} • 0% risco)`;
+        rt.lastNote = `Ordem manual ${side} ${qty}x @ ${fmtPrice(m.price, spec.decimals)} com Stop/Alvo automáticos.`;
+        pushFeed('entry', `[MANUAL] ${f.title} (${f.asset}): ${side} ${qty}x @ ${fmtPrice(m.price, spec.decimals)} | Stop ${fmtPrice(stop, spec.decimals)} | Alvo ${fmtPrice(target, spec.decimals)}.`);
+        renderFronts();
+        renderKPIs();
+      }
+
+      function closeManualTrade(frontId) {
+        const f = config.fronts.find((x) => x.id === frontId);
+        if (!f) return;
+        const rt = frontRuntime[f.id];
+        if (!rt.position) return;
+        const spec = ASSETS[f.asset];
+        const cur = marketData[f.asset].price;
+        const closed = brokerAdapter.closeOrder(rt.position, cur, 'Encerrado manualmente', spec);
+        tradeHistory.unshift(closed);
+        rt.pnl += closed.net;
+        if (closed.net >= 0) rt.wins++; else rt.losses++;
+        rt.position = null;
+        rt.stage = botRunning ? 'observing' : 'idle';
+        rt.stageLabel = botRunning ? '1/5 Observando mercado' : 'Em espera (Robô desligado)';
+        rt.lastNote = `Posição zerada manualmente: ${fmtBRL(closed.net, true)}.`;
+        pushFeed(closed.net >= 0 ? 'win' : 'loss', `[MANUAL] ${f.title} (${f.asset}): Posição zerada a mercado → ${fmtBRL(closed.net, true)} (já contabilizado no saldo).`);
+        saveAll();
         renderFronts();
         renderKPIs();
         renderHistory();
@@ -1068,7 +1146,7 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
               </div>
 
               ${pos ? `
-                <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--success)] space-y-1 font-mono tabular-nums">
+                <div class="p-3 rounded-xl bg-[var(--content)] border border-[var(--success)] space-y-2 font-mono tabular-nums" data-stop-focus="1">
                   <div class="flex justify-between">
                     <span class="font-semibold ${pos.side === 'Compra' ? 'text-[var(--success)]' : 'text-[var(--error)]'}">${pos.side} ${pos.qty}x @ ${fmtPrice(pos.entry, spec.decimals)}</span>
                     <span class="font-bold ${floatPnL >= 0 ? 'text-[var(--success)]' : 'text-[var(--error)]'}">${fmtBRL(floatPnL, true)}</span>
@@ -1077,10 +1155,24 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
                     <span>Stop: ${fmtPrice(pos.stop, spec.decimals)}</span>
                     <span>Alvo: ${fmtPrice(pos.target, spec.decimals)}</span>
                   </div>
+                  <button type="button" data-manual-close="${f.id}"
+                    class="w-full py-1.5 rounded-lg font-sans text-xs font-semibold bg-[var(--card)] border border-[var(--error)] text-[var(--error)] hover:bg-[var(--error)] hover:text-white transition-colors cursor-pointer">
+                    ✕ Zerar Posição Agora (${fmtBRL(floatPnL, true)})
+                  </button>
                 </div>
               ` : `
                 <div class="p-2.5 rounded-xl bg-[var(--content)] text-[var(--muted-foreground)] leading-snug">
                   ${rt.lastNote}
+                </div>
+                <div class="grid grid-cols-2 gap-2" data-stop-focus="1">
+                  <button type="button" data-manual-buy="${f.id}"
+                    class="py-1.5 px-2.5 rounded-xl text-xs font-semibold bg-[var(--content)] border border-[var(--success)] text-[var(--success)] hover:bg-[var(--success)] hover:text-white transition-colors cursor-pointer">
+                    ▲ Comprar (Sim.)
+                  </button>
+                  <button type="button" data-manual-sell="${f.id}"
+                    class="py-1.5 px-2.5 rounded-xl text-xs font-semibold bg-[var(--content)] border border-[var(--error)] text-[var(--error)] hover:bg-[var(--error)] hover:text-white transition-colors cursor-pointer">
+                    ▼ Vender (Sim.)
+                  </button>
                 </div>
               `}
 
@@ -1141,6 +1233,17 @@ Crie um aplicativo web completo, clean, didático e profissional de Robô de Tra
               renderKPIs();
             }
           });
+        });
+
+        // Bind Manual Simulated Trade buttons (Buy / Sell / Close)
+        grid.querySelectorAll('[data-manual-buy]').forEach((btn) => {
+          btn.addEventListener('click', (e) => { e.stopPropagation(); openManualTrade(btn.dataset.manualBuy, 'Compra'); });
+        });
+        grid.querySelectorAll('[data-manual-sell]').forEach((btn) => {
+          btn.addEventListener('click', (e) => { e.stopPropagation(); openManualTrade(btn.dataset.manualSell, 'Venda'); });
+        });
+        grid.querySelectorAll('[data-manual-close]').forEach((btn) => {
+          btn.addEventListener('click', (e) => { e.stopPropagation(); closeManualTrade(btn.dataset.manualClose); });
         });
 
         // Bind Focus / Expand click handlers
